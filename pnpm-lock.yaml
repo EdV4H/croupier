@@ -190,6 +190,12 @@ importers:
       '@croupier/server':
         specifier: workspace:*
         version: link:../../packages/server
+      '@edv4h/croupier-box':
+        specifier: workspace:*
+        version: link:../../packages/box
+      '@edv4h/croupier-box-render':
+        specifier: workspace:*
+        version: link:../../packages/box-render
       '@edv4h/croupier-core':
         specifier: workspace:*
         version: link:../../packages/core

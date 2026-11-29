@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { GameBoard } from "./components/game-board.js";
 import type { UIMode } from "./components/game-board.js";
 import { GameSelector } from "./components/game-selector.js";
 import { useGameState } from "./hooks/use-game-state.js";
 import { playerBody } from "./lib/identity.js";
+
+// zod ごと読むので、開いたときだけ読み込む
+const BoxExplorer = lazy(() => import("./box/box-explorer.js").then((m) => ({ default: m.BoxExplorer })));
 
 type Screen =
   | { type: "login" }
@@ -11,7 +14,24 @@ type Screen =
   | { type: "waiting"; roomId: string; gameId: string }
   | { type: "playing"; roomId: string; gameId: string };
 
+/** `#box` でボックス機能のデモを開く(ログインもサーバーも要らない)。 */
+function useHash(): [string, (hash: string) => void] {
+  const [hash, setHashState] = useState(() => window.location.hash);
+  useEffect(() => {
+    const onChange = () => setHashState(window.location.hash);
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  const setHash = useCallback((next: string) => {
+    if (next) window.location.hash = next;
+    else history.pushState(null, "", window.location.pathname + window.location.search);
+    setHashState(next ? `#${next.replace(/^#/, "")}` : "");
+  }, []);
+  return [hash, setHash];
+}
+
 export function App() {
+  const [hash, setHash] = useHash();
   const saved = localStorage.getItem("croupier-player-id");
   const [screen, setScreen] = useState<Screen>(saved ? { type: "lobby" } : { type: "login" });
   const [playerId, setPlayerId] = useState(saved ?? "");
@@ -99,6 +119,14 @@ export function App() {
     });
   }
 
+  if (hash === "#box") {
+    return (
+      <Suspense fallback={<div style={styles.centered}><p style={{ color: "#94a3b8" }}>Opening the box…</p></div>}>
+        <BoxExplorer onBack={() => setHash("")} />
+      </Suspense>
+    );
+  }
+
   switch (screen.type) {
     case "login":
       return (
@@ -118,6 +146,9 @@ export function App() {
             <button style={styles.button} onClick={handleLogin}>
               Enter
             </button>
+            <button style={styles.linkBtn} onClick={() => setHash("box")}>
+              📦 Open the Box Explorer (no login needed)
+            </button>
           </div>
         </div>
       );
@@ -125,7 +156,12 @@ export function App() {
     case "lobby":
       return (
         <div>
-          <GameSelector playerId={playerId} onJoinRoom={handleJoinRoom} onChangeName={handleChangeName} />
+          <GameSelector
+            playerId={playerId}
+            onJoinRoom={handleJoinRoom}
+            onChangeName={handleChangeName}
+            onOpenBox={() => setHash("box")}
+          />
         </div>
       );
 
@@ -344,4 +380,8 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "0.85rem",
   },
   headerInfo: { fontSize: "0.8rem", color: "#64748b" },
+  linkBtn: {
+    background: "none", border: "none", color: "#818cf8", cursor: "pointer",
+    fontSize: "0.85rem", textDecoration: "underline",
+  },
 };
