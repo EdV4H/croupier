@@ -22,9 +22,10 @@ interface GameSelectorProps {
   playerId: string;
   onJoinRoom: (roomId: string, gameId: string) => void;
   onChangeName: (name: string) => void;
+  onOpenBox: () => void;
 }
 
-export function GameSelector({ playerId, onJoinRoom, onChangeName }: GameSelectorProps) {
+export function GameSelector({ playerId, onJoinRoom, onChangeName, onOpenBox }: GameSelectorProps) {
   const [games, setGames] = useState<GameInfo[]>([]);
   const [rooms, setRooms] = useState<RoomInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,6 +122,16 @@ export function GameSelector({ playerId, onJoinRoom, onChangeName }: GameSelecto
     <div style={styles.container}>
       <h1 style={styles.title}>Croupier</h1>
       <p style={styles.subtitle}>Universal Game Engine Demo</p>
+      <button style={styles.boxBanner} onClick={onOpenBox}>
+        <span style={{ fontSize: "1.6rem" }}>📦</span>
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "0.15rem" }}>
+          <strong style={{ color: "#f1f5f9" }}>Box Explorer</strong>
+          <span style={{ color: "#94a3b8", fontSize: "0.8rem" }}>
+            Browse cards, tokens, dice, sets and rulebooks defined with @edv4h/croupier-box
+          </span>
+        </span>
+        <span style={{ marginLeft: "auto", color: "#818cf8" }}>&rarr;</span>
+      </button>
       <div style={styles.playerInfo}>
         {editing ? (
           <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
@@ -341,6 +352,12 @@ const styles: Record<string, React.CSSProperties> = {
   loading: { textAlign: "center", padding: "4rem", color: "#94a3b8" },
   title: { fontSize: "2.5rem", fontWeight: 700, textAlign: "center", color: "#f1f5f9" },
   subtitle: { textAlign: "center", color: "#94a3b8", marginBottom: "2rem" },
+  boxBanner: {
+    display: "flex", alignItems: "center", gap: "0.9rem", width: "100%",
+    background: "linear-gradient(90deg, #1e1b4b, #1e293b)", border: "1px solid #4338ca",
+    borderRadius: 12, padding: "0.8rem 1rem", cursor: "pointer", marginBottom: "1.5rem",
+    textAlign: "left",
+  },
   playerInfo: { textAlign: "center", color: "#94a3b8", marginBottom: "2rem", fontSize: "0.9rem" },
   nameInput: {
     background: "#0f172a", color: "#f1f5f9", border: "1px solid #334155",

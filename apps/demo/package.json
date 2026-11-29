@@ -15,6 +15,8 @@
   },
   "dependencies": {
     "@croupier/server": "workspace:*",
+    "@edv4h/croupier-box": "workspace:*",
+    "@edv4h/croupier-box-render": "workspace:*",
     "@edv4h/croupier-core": "workspace:*",
     "@edv4h/croupier-plugin-digital-tcg": "workspace:*",
     "@edv4h/croupier-plugin-planning-poker": "workspace:*",
