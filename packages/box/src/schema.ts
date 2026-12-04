@@ -99,8 +99,11 @@ export type Field = z.infer<typeof fieldSchema>;
 /**
  * 値の参照。直接の値か、部品の項目(`$field`)か、繰り返し中の 1 件の項目(`$item`)。
  * 例: `{ "$field": "name" }`
+ *
+ * 言語ごとの文字は、表示の言語ではなく決まった言語で出したいときに `language` を付ける
+ * (英語名と日本語名を並べるカードなど)。例: `{ "$field": "name", "language": "en" }`
  */
-export const fieldRefSchema = z.object({ $field: fieldNameSchema }).strict();
+export const fieldRefSchema = z.object({ $field: fieldNameSchema, language: languageSchema.optional() }).strict();
 export const itemRefSchema = z.object({ $item: fieldNameSchema }).strict();
 export type FieldRef = z.infer<typeof fieldRefSchema>;
 export type ItemRef = z.infer<typeof itemRefSchema>;
@@ -149,9 +152,24 @@ export const imageLayerSchema = z.object({
   ...layerBase,
 });
 
+/**
+ * 文字の後ろに敷く札。幅は文字の幅に合わせて伸び縮みする(名前の長さに合わせたタブなど)。
+ * 回転(rotate)も文字と一緒にかかる。
+ */
+export const textPlateSchema = z.object({
+  fill: ref(colorSchema).optional(),
+  stroke: ref(colorSchema).optional(),
+  strokeWidth: z.number().nonnegative().optional(),
+  radius: z.number().nonnegative().optional(),
+  /** 余白 [上, 右, 下, 左]。上下は文字の箱の端から、左右は文字の端から測る。 */
+  padding: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
+});
+export type TextPlate = z.infer<typeof textPlateSchema>;
+
 export const textLayerSchema = z.object({
   kind: z.literal("text"),
-  text: ref(z.string()),
+  /** 配列なら、値のあるものを空白でつないで 1 つの文字にする(英語名 + 日本語名など)。 */
+  text: z.union([ref(z.string()), z.array(ref(z.string())).min(1)]),
   box: boxSchema,
   /** 箱が持つ書体の役割名(heading / body など)。実際の書体は描く側が決める。 */
   font: z.string().optional(),
@@ -161,6 +179,11 @@ export const textLayerSchema = z.object({
   align: z.enum(["start", "center", "end"]).optional(),
   /** 箱に収まらないとき文字を詰める。 */
   shrink: z.boolean().optional(),
+  /** 字間(em)。 */
+  letterSpacing: z.number().optional(),
+  /** 箱の中心を軸に回す角度(度)。カードの右下に逆さに置く名前など。 */
+  rotate: z.number().optional(),
+  plate: textPlateSchema.optional(),
   ...layerBase,
 });
 
