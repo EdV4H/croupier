@@ -30,8 +30,16 @@ const cornerLabel = (box: [number, number, number, number], rotate?: number): La
   align: "start",
   shrink: true,
   ...(rotate !== undefined && { rotate }),
-  // タブの上と左は台紙の下に潜らせ(次の台紙のレイヤーで隠れる)、窓の側の右と下だけ線を見せる
-  plate: { fill: PAPER, stroke: INK, strokeWidth: 1, radius: 5, padding: [9.05, 10, 5.63, 7.7] },
+  // タブは台紙の続き: 窓の側の右と下だけ線を引き、付け根は窓の罫線へ反らせてつなぐ
+  // (外形は罫線の中心。atrae-ui の ValuesCardFrame と同じ寸法)
+  plate: {
+    fill: PAPER,
+    stroke: INK,
+    strokeWidth: 1,
+    radius: [0, -5, 5, -2],
+    edges: ["right", "bottom"],
+    padding: [3.55, 8.8, 6.125, 2.2],
+  },
 });
 
 const valuesCardFront: Layer[] = [
@@ -95,7 +103,8 @@ export const valuesCardBox: BoxDocument = {
       key: "values-card-face",
       kind: "card",
       size: { w: W, h: H },
-      outline: { shape: "rect", radius: 8 },
+      // 角は丸めない(atrae-ui の ValuesCard と同じ。丸めるのは描く側の TradingCard など)
+      outline: { shape: "rect" },
       fields: {
         name: { type: "text", i18n: true, maxLength: 32 },
         /** 文字の無い背景の絵 */

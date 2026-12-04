@@ -156,11 +156,26 @@ export const imageLayerSchema = z.object({
  * 文字の後ろに敷く札。幅は文字の幅に合わせて伸び縮みする(名前の長さに合わせたタブなど)。
  * 回転(rotate)も文字と一緒にかかる。
  */
+export const plateEdgeSchema = z.enum(["top", "right", "bottom", "left"]);
+export type PlateEdge = z.infer<typeof plateEdgeSchema>;
+
 export const textPlateSchema = z.object({
   fill: ref(colorSchema).optional(),
   stroke: ref(colorSchema).optional(),
   strokeWidth: z.number().nonnegative().optional(),
-  radius: z.number().nonnegative().optional(),
+  /**
+   * 角丸。1 つの数なら 4 隅とも、配列なら [左上, 右上, 右下, 左下]。
+   * 負の数は外へ反らせる角(タブの付け根のように、隣の辺へなめらかにつなぐ)。
+   * 反らせる向きは線を引かない辺の側。
+   */
+  radius: z
+    .union([z.number().nonnegative(), z.tuple([z.number(), z.number(), z.number(), z.number()])])
+    .optional(),
+  /**
+   * 線を引く辺。省略時は 4 辺。線を引かない辺は、塗りを線の太さの半分だけ外へ広げる
+   * (隣の同じ色の面と継ぎ目なくつながる)。
+   */
+  edges: z.array(plateEdgeSchema).min(1).optional(),
   /** 余白 [上, 右, 下, 左]。上下は文字の箱の端から、左右は文字の端から測る。 */
   padding: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
 });

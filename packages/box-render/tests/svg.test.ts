@@ -8,7 +8,7 @@ const mr = indexBox(missionRoadBox);
 const assets = (src: string) => src.replace(/^asset:/, "https://assets.example.com/");
 
 describe("renderFaceSvg", () => {
-  it("Values Card の表は背景の絵に枠と名前を重ね、角丸で切る", () => {
+  it("Values Card の表は背景の絵に枠と名前を重ねる(角は丸めない)", () => {
     const svg = renderPartSvg(vc.templateOf("challenge"), vc.part("challenge"), "front", { language: "ja" }, {
       resolveAsset: assets,
       idPrefix: "t",
@@ -16,7 +16,7 @@ describe("renderFaceSvg", () => {
     expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
     expect(svg).toContain('viewBox="0 0 168 244"');
     expect(svg).toContain('aria-label="挑戦"');
-    expect(svg).toMatch(/<clipPath id="t-[0-9a-z]+"><rect width="168" height="244" rx="8"\/><\/clipPath>/);
+    expect(svg).toMatch(/<clipPath id="t-[0-9a-z]+"><rect width="168" height="244" rx="0"\/><\/clipPath>/);
     expect(svg).toContain('href="https://assets.example.com/vc-challenge"');
     expect(svg).toContain('preserveAspectRatio="xMidYMid slice"');
     expect(svg).toContain(">Challenge 挑戦</tspan>");
@@ -102,9 +102,54 @@ describe("textGeometry", () => {
 
   it("札は文字の幅(見積もり)に余白を足した大きさ", () => {
     const width = estimateTextWidth("Trust 信頼", 10);
-    const g = textGeometry(text({ plate: { fill: "#FFFFFF", strokeWidth: 0, radius: 2, padding: [1, 2, 3, 4] } }));
-    expect(g.plate).toEqual({ x: 6, y: 19, width: width + 6, height: 16, radius: 2, fill: "#FFFFFF", strokeWidth: 0 });
+    const g = textGeometry(
+      text({ plate: { fill: "#FFFFFF", strokeWidth: 0, radius: [0, 0, 0, 0], edges: [], padding: [1, 2, 3, 4] } }),
+    );
+    expect(g.plate).toMatchObject({ x: 6, y: 19, width: width + 6, height: 16, fill: "#FFFFFF", strokeWidth: 0 });
+    expect(g.plate!.fillPath).toBe(`M6 19L${width + 12} 19L${width + 12} 35L6 35L6 19Z`);
+    expect(g.plate!.strokePath).toBeUndefined();
     expect(g.lines).toEqual([{ text: "Trust 信頼", x: 10, y: 28.8 }]);
+  });
+
+  it("測る関数を渡すと、見積もりではなくその幅で札を作る", () => {
+    const g = textGeometry(
+      text({ plate: { fill: "#FFFFFF", strokeWidth: 0, radius: [0, 0, 0, 0], edges: [], padding: [0, 0, 0, 0] } }),
+      { measure: (value, size) => value.length * size },
+    );
+    expect(g.plate!.width).toBe(80);
+  });
+
+  it("タブ: 線は右と下だけ、付け根の角は線の無い辺へ反らせ、線の無い辺は塗りを半分広げる", () => {
+    const plate = {
+      fill: "#FFFBED",
+      stroke: "#000000",
+      strokeWidth: 1,
+      radius: [0, -5, 5, -2] as [number, number, number, number],
+      edges: ["right", "bottom"] as ("right" | "bottom")[],
+      padding: [0, 0, 0, 0] as [number, number, number, number],
+    };
+    const g = textGeometry(text({ text: "信頼", box: [0, 0, 100, 20], plate }));
+    // 外形は 0,0 〜 20,20
+    expect(g.plate!.strokePath).toBe("M25 0Q20 0 20 5L20 15Q20 20 15 20L2 20Q0 20 0 22");
+    expect(g.plate!.fillPath).toBe(
+      "M0 0L25 0Q20 0 20 5L20 15Q20 20 15 20L2 20Q0 20 0 22L0 0Z" +
+        // 上の辺(左の辺も線が無いので左へ延ばす)と左の辺(上へ延ばす)の外側の帯
+        "M-0.5 0L25 0L25 -0.5L-0.5 -0.5Z" +
+        "M0 22L0 -0.5L-0.5 -0.5L-0.5 22Z",
+    );
+  });
+
+  it("4 辺とも線を引く札は閉じた線になる", () => {
+    const plate = {
+      fill: "#FFFFFF",
+      stroke: "#000000",
+      strokeWidth: 1,
+      radius: [2, 2, 2, 2] as [number, number, number, number],
+      edges: ["top", "right", "bottom", "left"] as ("top" | "right" | "bottom" | "left")[],
+      padding: [0, 0, 0, 0] as [number, number, number, number],
+    };
+    const g = textGeometry(text({ text: "信頼", box: [0, 0, 100, 20], plate }));
+    expect(g.plate!.strokePath).toBe("M2 0L18 0Q20 0 20 2L20 18Q20 20 18 20L2 20Q0 20 0 18L0 2Q0 0 2 0Z");
   });
 
   it("右揃え・中央揃えの札は文字の側に寄る", () => {

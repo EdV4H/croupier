@@ -11,6 +11,7 @@ import type {
   Layer,
   Part,
   ScalarValue,
+  PlateEdge,
   Template,
   TextPlate,
 } from "./schema.js";
@@ -52,7 +53,10 @@ export interface ResolvedTextPlate {
   fill?: string;
   stroke?: string;
   strokeWidth: number;
-  radius: number;
+  /** [左上, 右上, 右下, 左下]。負の数は外へ反らせる角 */
+  radius: [number, number, number, number];
+  /** 線を引く辺 */
+  edges: PlateEdge[];
   /** [上, 右, 下, 左] */
   padding: [number, number, number, number];
 }
@@ -241,7 +245,10 @@ function resolvePlate(
     ...(fill && { fill }),
     ...(stroke && { stroke }),
     strokeWidth: stroke ? (plate.strokeWidth ?? 1) : 0,
-    radius: plate.radius ?? 0,
+    radius: typeof plate.radius === "number" || plate.radius === undefined
+      ? [plate.radius ?? 0, plate.radius ?? 0, plate.radius ?? 0, plate.radius ?? 0]
+      : plate.radius,
+    edges: plate.edges ?? ["top", "right", "bottom", "left"],
     padding: plate.padding ?? [0, 0, 0, 0],
   };
 }
