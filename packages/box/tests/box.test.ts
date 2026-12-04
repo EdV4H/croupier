@@ -126,7 +126,7 @@ describe("resolveFaces", () => {
     const faces = resolveFaces(vc.templateOf("challenge"), vc.part("challenge"), { language: "ja" });
     expect(faces.map((f) => f.name)).toEqual(["front", "back"]);
     const front = faces[0]!;
-    expect(front).toMatchObject({ width: 168, height: 244, outline: { shape: "rect", radius: 8 } });
+    expect(front).toMatchObject({ width: 168, height: 244, outline: { shape: "rect" } });
     expect(front.layers[0]).toMatchObject({ kind: "image", src: "asset:vc-challenge", alt: "挑戦" });
     const texts = front.layers.filter((l) => l.kind === "text").map((l) => (l as { text: string }).text);
     // 角のラベル 2 つ(左上・右下)と中央の英語名・日本語名。表示の言語に関わらず同じ
@@ -139,7 +139,14 @@ describe("resolveFaces", () => {
     const front = resolveFace(vc.templateOf("challenge"), vc.part("challenge"), "front", { language: "ja" })!;
     const [topLeft, bottomRight] = front.layers.filter((l) => l.kind === "text");
     expect(topLeft).toMatchObject({
-      plate: { fill: "#FFFBED", stroke: "#000000", strokeWidth: 1, radius: 5, padding: [9.05, 10, 5.63, 7.7] },
+      plate: {
+        fill: "#FFFBED",
+        stroke: "#000000",
+        strokeWidth: 1,
+        radius: [0, -5, 5, -2],
+        edges: ["right", "bottom"],
+        padding: [3.55, 8.8, 6.125, 2.2],
+      },
     });
     expect(topLeft).not.toHaveProperty("rotate");
     expect(bottomRight).toMatchObject({ rotate: 180 });
@@ -155,6 +162,17 @@ describe("resolveFaces", () => {
     const face = resolveFace(template, part, "front", { language: "ja" })!;
     // fr が無ければ表示の言語(ja)、background_color は値が無いので飛ばす
     expect(face.layers).toMatchObject([{ kind: "text", text: "誠実" }]);
+  });
+
+  it("札の角丸は 1 つの数なら 4 隅にそろえ、線を引く辺の既定は 4 辺", () => {
+    const template = structuredClone(vc.templateOf("challenge"));
+    template.faces = [{ name: "front", layers: [
+      { kind: "text", text: "x", box: [0, 0, 10, 10], size: 5, plate: { fill: "#FFFFFF", radius: 3 } },
+    ] }];
+    const face = resolveFace(template, vc.part("honesty"), "front", { language: "ja" })!;
+    expect(face.layers[0]).toMatchObject({
+      plate: { radius: [3, 3, 3, 3], edges: ["top", "right", "bottom", "left"], strokeWidth: 0 },
+    });
   });
 
   it("塗りも線も無い札は付けない", () => {
