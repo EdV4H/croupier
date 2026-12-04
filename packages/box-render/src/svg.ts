@@ -132,19 +132,92 @@ function renderShape(layer: ResolvedShape, op: string): string {
 }
 
 function renderText(layer: ResolvedText, options: SvgRenderOptions, op: string, _id: string): string {
-  const [x, y, w] = layer.box;
-  const { lines, size } = layoutText(layer);
-  const anchor = layer.align === "center" ? "middle" : layer.align === "end" ? "end" : "start";
-  const tx = layer.align === "center" ? x + w / 2 : layer.align === "end" ? x + w : x;
+  const g = textGeometry(layer);
   const family = (layer.font && options.fonts?.[layer.font]) || options.defaultFont || DEFAULT_FONT;
   const weight = layer.weight === undefined ? "" : ` font-weight="${layer.weight}"`;
-  const tspans = lines
-    .map((line, i) => `<tspan x="${num(tx)}" y="${num(y + size * 0.88 + i * size * LINE_HEIGHT)}">${text(line)}</tspan>`)
-    .join("");
-  return (
-    `<text font-family="${attr(family)}" font-size="${num(size)}"${weight} fill="${attr(layer.color)}"` +
-    ` text-anchor="${anchor}"${op}>${tspans}</text>`
-  );
+  const spacing = g.letterSpacing ? ` letter-spacing="${num(g.letterSpacing)}"` : "";
+  const tspans = g.lines.map((line) => `<tspan x="${num(line.x)}" y="${num(line.y)}">${text(line.text)}</tspan>`).join("");
+  const plate = g.plate
+    ? `<rect x="${num(g.plate.x)}" y="${num(g.plate.y)}" width="${num(g.plate.width)}" height="${num(g.plate.height)}"` +
+      ` rx="${num(g.plate.radius)}" fill="${attr(g.plate.fill ?? "none")}"` +
+      (g.plate.stroke ? ` stroke="${attr(g.plate.stroke)}" stroke-width="${num(g.plate.strokeWidth)}"` : "") +
+      `/>`
+    : "";
+  const body =
+    plate +
+    `<text font-family="${attr(family)}" font-size="${num(g.size)}"${weight}${spacing} fill="${attr(layer.color)}"` +
+    ` text-anchor="${g.anchor}">${tspans}</text>`;
+  // 札と文字は一緒に回し、不透明度も一緒にかける
+  return g.transform || op ? `<g${g.transform ? ` transform="${g.transform}"` : ""}${op}>${body}</g>` : body;
+}
+
+// ---------------------------------------------------------------------------
+// 文字の配置
+
+export interface TextGeometry {
+  /** 詰めたあとの文字の大きさ。 */
+  size: number;
+  anchor: "start" | "middle" | "end";
+  /** 行ごとの基準線の位置。 */
+  lines: { text: string; x: number; y: number }[];
+  /** 字間(型の座標系の長さ)。無ければ 0。 */
+  letterSpacing: number;
+  /** 文字の後ろの札。文字の幅(見積もり)に合わせた大きさ。 */
+  plate?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    radius: number;
+    fill?: string;
+    stroke?: string;
+    strokeWidth: number;
+  };
+  /** 回すときの SVG の transform(`rotate(角度 中心x 中心y)`)。 */
+  transform?: string;
+}
+
+/**
+ * 文字のレイヤーの描く位置を決める。SVG の文字列にする描き方(renderFaceSvg)と、
+ * React などで要素を組む描き方が同じ位置になるよう、計算はここにまとめる。
+ */
+export function textGeometry(layer: ResolvedText): TextGeometry {
+  const [x, y, w, h] = layer.box;
+  const { lines, size } = layoutText(layer);
+  const spacing = (layer.letterSpacing ?? 0) * size;
+  const anchor = layer.align === "center" ? "middle" : layer.align === "end" ? "end" : "start";
+  // 字間は最後の字の後ろにも付くので、中央・右揃えはその分だけ右へずらして見た目をそろえる
+  const tx =
+    layer.align === "center" ? x + w / 2 + spacing / 2 : layer.align === "end" ? x + w + spacing : x;
+
+  const geometry: TextGeometry = {
+    size,
+    anchor,
+    letterSpacing: spacing,
+    lines: lines.map((line, i) => ({ text: line, x: tx, y: y + size * 0.88 + i * size * LINE_HEIGHT })),
+  };
+
+  if (layer.plate) {
+    const [top, right, bottom, left] = layer.plate.padding;
+    // 最後の字の後ろの字間は札の幅に入れない
+    const textWidth = Math.max(0, ...lines.map((l) => estimateTextWidth(l, size, layer.letterSpacing) - spacing));
+    const start = layer.align === "center" ? x + w / 2 - textWidth / 2 : layer.align === "end" ? x + w - textWidth : x;
+    geometry.plate = {
+      x: start - left,
+      y: y - top,
+      width: textWidth + left + right,
+      height: h + top + bottom,
+      radius: layer.plate.radius,
+      ...(layer.plate.fill && { fill: layer.plate.fill }),
+      ...(layer.plate.stroke && { stroke: layer.plate.stroke }),
+      strokeWidth: layer.plate.strokeWidth,
+    };
+  }
+
+  if (layer.rotate) {
+    geometry.transform = `rotate(${num(layer.rotate)} ${num(x + w / 2)} ${num(y + h / 2)})`;
+  }
+  return geometry;
 }
 
 // ---------------------------------------------------------------------------
@@ -159,47 +232,49 @@ export function charWidthEm(ch: string): number {
   return 1;
 }
 
-export function estimateTextWidth(value: string, size: number): number {
+/** 文字の幅の見積もり。letterSpacing(em)は 1 文字ごとに足す(最後の字の後ろも含む)。 */
+export function estimateTextWidth(value: string, size: number, letterSpacing = 0): number {
   let em = 0;
-  for (const ch of value) em += charWidthEm(ch);
+  for (const ch of value) em += charWidthEm(ch) + letterSpacing;
   return em * size;
 }
 
 /** 箱の幅で折り返し、shrink なら高さに収まるまで文字を小さくする。 */
-export function layoutText(layer: Pick<ResolvedText, "text" | "box" | "size" | "shrink">): {
+export function layoutText(layer: Pick<ResolvedText, "text" | "box" | "size" | "shrink" | "letterSpacing">): {
   lines: string[];
   size: number;
 } {
   const [, , w, h] = layer.box;
+  const spacing = layer.letterSpacing ?? 0;
   let size = layer.size;
-  let lines = wrap(layer.text, w, size);
+  let lines = wrap(layer.text, w, size, spacing);
   if (layer.shrink) {
     const minSize = layer.size * MIN_SHRINK;
-    while (size > minSize && !fits(lines, w, h, size)) {
+    while (size > minSize && !fits(lines, w, h, size, spacing)) {
       size = Math.max(minSize, size * 0.92);
-      lines = wrap(layer.text, w, size);
+      lines = wrap(layer.text, w, size, spacing);
     }
   }
   return { lines, size: Math.round(size * 100) / 100 };
 }
 
-function fits(lines: string[], w: number, h: number, size: number): boolean {
+function fits(lines: string[], w: number, h: number, size: number, spacing: number): boolean {
   const height = size + (lines.length - 1) * size * LINE_HEIGHT;
-  return height <= h + 0.01 && lines.every((l) => estimateTextWidth(l, size) <= w + 0.01);
+  return height <= h + 0.01 && lines.every((l) => estimateTextWidth(l, size, spacing) - spacing * size <= w + 0.01);
 }
 
-function wrap(value: string, width: number, size: number): string[] {
+function wrap(value: string, width: number, size: number, spacing: number): string[] {
   const out: string[] = [];
   for (const paragraph of value.split("\n")) {
     let line = "";
     let lineWidth = 0;
     // 英単語は途中で切らない。日本語は 1 文字ずつ切れる
     for (const token of paragraph.match(/[A-Za-z0-9'’.,!?:;()-]+|\s+|./gu) ?? []) {
-      const tw = estimateTextWidth(token, size);
+      const tw = estimateTextWidth(token, size, spacing);
       if (lineWidth + tw > width && line.trim() !== "") {
         out.push(line.trimEnd());
         line = token.trimStart();
-        lineWidth = estimateTextWidth(line, size);
+        lineWidth = estimateTextWidth(line, size, spacing);
       } else {
         line += token;
         lineWidth += tw;

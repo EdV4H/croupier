@@ -8,6 +8,7 @@ export {
   type ResolvedLayer,
   type ResolvedShape,
   type ResolvedText,
+  type ResolvedTextPlate,
   resolveFace,
   resolveFaces,
 } from "./resolve.js";

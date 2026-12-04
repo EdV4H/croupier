@@ -1,14 +1,14 @@
-import { indexBox, resolveFace, resolveFaces } from "@edv4h/croupier-box";
+import { type ResolvedText, indexBox, resolveFace, resolveFaces } from "@edv4h/croupier-box";
 import { missionRoadBox, valuesCardBox } from "@edv4h/croupier-box/examples";
 import { describe, expect, it } from "vitest";
-import { estimateTextWidth, layoutText, renderFaceSvg, renderPartSvg } from "../src/index.js";
+import { estimateTextWidth, layoutText, renderFaceSvg, renderPartSvg, textGeometry } from "../src/index.js";
 
 const vc = indexBox(valuesCardBox);
 const mr = indexBox(missionRoadBox);
 const assets = (src: string) => src.replace(/^asset:/, "https://assets.example.com/");
 
 describe("renderFaceSvg", () => {
-  it("Values Card の表は絵 1 枚を角丸で切って敷く", () => {
+  it("Values Card の表は背景の絵に枠と名前を重ね、角丸で切る", () => {
     const svg = renderPartSvg(vc.templateOf("challenge"), vc.part("challenge"), "front", { language: "ja" }, {
       resolveAsset: assets,
       idPrefix: "t",
@@ -19,6 +19,11 @@ describe("renderFaceSvg", () => {
     expect(svg).toMatch(/<clipPath id="t-[0-9a-z]+"><rect width="168" height="244" rx="8"\/><\/clipPath>/);
     expect(svg).toContain('href="https://assets.example.com/vc-challenge"');
     expect(svg).toContain('preserveAspectRatio="xMidYMid slice"');
+    expect(svg).toContain(">Challenge 挑戦</tspan>");
+    expect(svg).toContain(">Challenge</tspan>");
+    // 右下のラベルは箱の中心で逆さにする
+    expect(svg).toContain('<g transform="rotate(180 90.81 227.86)">');
+    expect(svg).toContain('letter-spacing="2"');
   });
 
   it("出力の幅を変えても縦横比を保つ", () => {
@@ -80,5 +85,45 @@ describe("layoutText", () => {
     expect(fit.lines).toHaveLength(1);
     const floor = layoutText({ text: "あ".repeat(200), box: [0, 0, 100, 20], size: 20, shrink: true });
     expect(floor.size).toBe(10);
+  });
+});
+
+describe("textGeometry", () => {
+  const text = (over: Partial<ResolvedText> = {}): ResolvedText => ({
+    kind: "text",
+    text: "Trust 信頼",
+    box: [10, 20, 100, 12],
+    size: 10,
+    color: "#000000",
+    align: "start",
+    shrink: false,
+    ...over,
+  });
+
+  it("札は文字の幅(見積もり)に余白を足した大きさ", () => {
+    const width = estimateTextWidth("Trust 信頼", 10);
+    const g = textGeometry(text({ plate: { fill: "#FFFFFF", strokeWidth: 0, radius: 2, padding: [1, 2, 3, 4] } }));
+    expect(g.plate).toEqual({ x: 6, y: 19, width: width + 6, height: 16, radius: 2, fill: "#FFFFFF", strokeWidth: 0 });
+    expect(g.lines).toEqual([{ text: "Trust 信頼", x: 10, y: 28.8 }]);
+  });
+
+  it("右揃え・中央揃えの札は文字の側に寄る", () => {
+    const width = estimateTextWidth("Trust 信頼", 10);
+    const plate = { fill: "#FFFFFF", strokeWidth: 0, radius: 0, padding: [0, 0, 0, 0] as [number, number, number, number] };
+    expect(textGeometry(text({ align: "end", plate })).plate!.x).toBeCloseTo(110 - width);
+    expect(textGeometry(text({ align: "center", plate })).plate!.x).toBeCloseTo(60 - width / 2);
+  });
+
+  it("字間は最後の字の後ろの分だけ中央をずらし、札の幅には入れない", () => {
+    const plate = { fill: "#FFFFFF", strokeWidth: 0, radius: 0, padding: [0, 0, 0, 0] as [number, number, number, number] };
+    const g = textGeometry(text({ text: "信頼", align: "center", letterSpacing: 0.2, plate }));
+    expect(g.letterSpacing).toBe(2);
+    expect(g.lines[0]!.x).toBe(61);
+    expect(g.plate!.width).toBeCloseTo(22);
+  });
+
+  it("回すときは箱の中心を軸にする", () => {
+    expect(textGeometry(text({ rotate: 180 })).transform).toBe("rotate(180 60 26)");
+    expect(textGeometry(text()).transform).toBeUndefined();
   });
 });

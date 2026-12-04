@@ -140,17 +140,33 @@ function checkLayerRefs(
   path: string,
   push: Push,
 ): void {
-  for (const [prop, value] of Object.entries(layer)) {
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      if ("$field" in value) {
-        const name = (value as { $field: string }).$field;
-        if (!fields[name]) push(`${path}.${prop}`, `項目 ${name} がない`);
-      } else if ("$item" in value) {
-        const name = (value as { $item: string }).$item;
-        if (!itemFields) push(`${path}.${prop}`, "$item は repeat の面の中でだけ使える");
-        else if (!itemFields[name]) push(`${path}.${prop}`, `繰り返しの項目 ${name} がない`);
-      }
+  // 参照は文字の配列(text)や札(plate)の中にも入るので、入れ子までたどる
+  const visit = (value: unknown, at: string): void => {
+    if (Array.isArray(value)) {
+      value.forEach((v, i) => visit(v, `${at}[${i}]`));
+      return;
     }
+    if (!value || typeof value !== "object") return;
+    if ("$field" in value) {
+      const ref = value as { $field: string; language?: string };
+      const field = fields[ref.$field];
+      if (!field) push(at, `項目 ${ref.$field} がない`);
+      else if (ref.language !== undefined && !(field.type === "text" && field.i18n)) {
+        push(at, `language は言語ごとの文字の項目にだけ付けられる(${ref.$field})`);
+      }
+      return;
+    }
+    if ("$item" in value) {
+      const name = (value as { $item: string }).$item;
+      if (!itemFields) push(at, "$item は repeat の面の中でだけ使える");
+      else if (!itemFields[name]) push(at, `繰り返しの項目 ${name} がない`);
+      return;
+    }
+    for (const [key, v] of Object.entries(value)) visit(v, `${at}.${key}`);
+  };
+  for (const [prop, value] of Object.entries(layer)) {
+    if (prop === "when") continue;
+    visit(value, `${path}.${prop}`);
   }
   if (layer.when && !fields[layer.when.field]) push(`${path}.when.field`, `項目 ${layer.when.field} がない`);
 }

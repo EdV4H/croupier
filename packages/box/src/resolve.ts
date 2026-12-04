@@ -3,7 +3,19 @@
 // 描く側(croupier-box-render など)はこの結果だけを見ればよく、
 // 項目の参照・言語の選び方・表示条件・面の繰り返しを知らなくて済む。
 
-import type { Box, Condition, Field, FieldValue, Layer, Part, ScalarValue, Template } from "./schema.js";
+import type {
+  Box,
+  Condition,
+  Field,
+  FieldValue,
+  Layer,
+  Part,
+  ScalarValue,
+  Template,
+  TextPlate,
+} from "./schema.js";
+
+type TextLayer = Extract<Layer, { kind: "text" }>;
 
 export interface ResolvedFill {
   kind: "fill";
@@ -28,7 +40,21 @@ export interface ResolvedText {
   color: string;
   align: "start" | "center" | "end";
   shrink: boolean;
+  /** 字間(em)。 */
+  letterSpacing?: number;
+  /** 箱の中心を軸に回す角度(度)。 */
+  rotate?: number;
+  plate?: ResolvedTextPlate;
   opacity?: number;
+}
+/** 文字の後ろの札。幅は描く側が文字の幅から決める。 */
+export interface ResolvedTextPlate {
+  fill?: string;
+  stroke?: string;
+  strokeWidth: number;
+  radius: number;
+  /** [上, 右, 下, 左] */
+  padding: [number, number, number, number];
 }
 export interface ResolvedShape {
   kind: "shape";
@@ -105,16 +131,17 @@ export function resolveFace(
 
 // ---------------------------------------------------------------------------
 
-type Lookup = (field: string) => FieldValue | undefined;
+/** 項目の値。language を渡すと、言語ごとの文字はその言語を先に見る。 */
+type Lookup = (field: string, language?: string) => FieldValue | undefined;
 type Item = Record<string, ScalarValue> | undefined;
 
 function makeLookup(template: Template, part: Part, options: ResolveOptions): Lookup {
   const languages = [options.language, ...(options.fallbackLanguages ?? [])];
-  return (name) => {
+  return (name, language) => {
     if (options.overrides && name in options.overrides) return options.overrides[name];
     const field: Field | undefined = template.fields[name];
     if (field?.type === "text" && field.i18n) {
-      for (const lang of languages) {
+      for (const lang of language ? [language, ...languages] : languages) {
         const v = part.i18n?.[lang]?.[name];
         if (v !== undefined) return v;
       }
@@ -153,11 +180,12 @@ function resolveLayers(layers: readonly Layer[], template: Template, lookup: Loo
         break;
       }
       case "text": {
-        const raw = get(layer.text);
-        if (raw === undefined || raw === "") break;
+        const value = joinText(layer.text, get);
+        if (value === "") break;
+        const plate = layer.plate && resolvePlate(layer.plate, get);
         out.push({
           kind: "text",
-          text: String(raw),
+          text: value,
           box: layer.box,
           ...(layer.font !== undefined && { font: layer.font }),
           size: layer.size,
@@ -165,6 +193,9 @@ function resolveLayers(layers: readonly Layer[], template: Template, lookup: Loo
           color: asString(get(layer.color)) ?? DEFAULT_TEXT_COLOR,
           align: layer.align ?? "start",
           shrink: layer.shrink ?? false,
+          ...(layer.letterSpacing !== undefined && { letterSpacing: layer.letterSpacing }),
+          ...(layer.rotate !== undefined && layer.rotate % 360 !== 0 && { rotate: layer.rotate }),
+          ...(plate && { plate }),
           ...(opacity !== undefined && { opacity }),
         });
         break;
@@ -189,10 +220,37 @@ function resolveLayers(layers: readonly Layer[], template: Template, lookup: Loo
   return out;
 }
 
+/** 文字の値。配列なら値のあるものを空白でつなぐ。 */
+function joinText(text: TextLayer["text"], get: (v: unknown) => ScalarValue | undefined): string {
+  const values = (Array.isArray(text) ? text : [text]).map((t) => get(t));
+  return values
+    .filter((v): v is ScalarValue => v !== undefined && v !== "")
+    .map(String)
+    .join(" ");
+}
+
+/** 札は塗りか線のどちらかがあるときだけ描く。 */
+function resolvePlate(
+  plate: TextPlate,
+  get: (v: unknown) => ScalarValue | undefined,
+): ResolvedTextPlate | undefined {
+  const fill = plate.fill === undefined ? undefined : asString(get(plate.fill));
+  const stroke = plate.stroke === undefined ? undefined : asString(get(plate.stroke));
+  if (!fill && !stroke) return undefined;
+  return {
+    ...(fill && { fill }),
+    ...(stroke && { stroke }),
+    strokeWidth: stroke ? (plate.strokeWidth ?? 1) : 0,
+    radius: plate.radius ?? 0,
+    padding: plate.padding ?? [0, 0, 0, 0],
+  };
+}
+
 function resolveRef(value: unknown, lookup: Lookup, item: Item): ScalarValue | undefined {
   if (value && typeof value === "object") {
     if ("$field" in value) {
-      const v = lookup((value as { $field: string }).$field);
+      const ref = value as { $field: string; language?: string };
+      const v = lookup(ref.$field, ref.language);
       return Array.isArray(v) ? undefined : v;
     }
     if ("$item" in value) return item?.[(value as { $item: string }).$item];

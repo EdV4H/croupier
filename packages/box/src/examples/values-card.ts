@@ -1,9 +1,80 @@
 // 見本 1: Values Card を箱にした形(カード 3 枚だけの抜粋。実物は 70 枚)。
 //
-// 最初の型は「名前を焼き込み済みの絵 1 枚」をそのまま敷く。レイヤーに分けた絵が
-// できたら型の版を上げ、箱の版で差し替える。
+// 表は「文字の無い背景の絵」「クリーム色の台紙と罫線」「名前」を重ねて描く
+// (atrae-ui の @atrae/wevox-values-card と同じ 168 × 244 の判型・配置)。
+// 名前は部品の文字なので、絵を描き直さずに直せる。
+// 中央は英語名と日本語名を並べ、左上と右下(逆さ)には 2 つをつないだラベルを
+// 名前の長さに合わせたタブに載せる。
 
-import type { BoxDocument } from "../schema.js";
+import type { BoxDocument, Layer } from "../schema.js";
+
+/** 台紙の色(カード実物の紙の色) */
+const PAPER = "#FFFBED";
+const INK = "#000000";
+const W = 168;
+const H = 244;
+/** 台紙の幅。この内側(窓)から背景の絵が見える */
+const MARGIN = 6.24;
+
+/** 角のラベル: 英語名 + 日本語名を、名前の幅に合わせたタブに載せる */
+const cornerLabel = (box: [number, number, number, number], rotate?: number): Layer => ({
+  kind: "text",
+  text: [
+    { $field: "name", language: "en" },
+    { $field: "name", language: "ja" },
+  ],
+  box,
+  size: 9,
+  weight: 700,
+  color: INK,
+  align: "start",
+  shrink: true,
+  ...(rotate !== undefined && { rotate }),
+  // タブの上と左は台紙の下に潜らせ(次の台紙のレイヤーで隠れる)、窓の側の右と下だけ線を見せる
+  plate: { fill: PAPER, stroke: INK, strokeWidth: 1, radius: 5, padding: [9.05, 10, 5.63, 7.7] },
+});
+
+const valuesCardFront: Layer[] = [
+  { kind: "image", src: { $field: "art" }, fit: "cover", alt: { $field: "name" } },
+  // 窓の罫線(タブの部分はこの上にタブが載って消える)
+  {
+    kind: "shape",
+    shape: "rect",
+    box: [MARGIN + 0.5, MARGIN + 0.5, W - MARGIN * 2 - 1, H - MARGIN * 2 - 1],
+    radius: 2,
+    stroke: INK,
+    strokeWidth: 1,
+  },
+  cornerLabel([8.94, 10.29, 136.5, 11.7]),
+  cornerLabel([22.56, 222.01, 136.5, 11.7], 180),
+  // 台紙(窓のまわり 4 辺)
+  { kind: "shape", shape: "rect", box: [0, 0, W, MARGIN], fill: PAPER },
+  { kind: "shape", shape: "rect", box: [0, H - MARGIN, W, MARGIN], fill: PAPER },
+  { kind: "shape", shape: "rect", box: [0, 0, MARGIN, H], fill: PAPER },
+  { kind: "shape", shape: "rect", box: [W - MARGIN, 0, MARGIN, H], fill: PAPER },
+  // 中央の名前
+  {
+    kind: "text",
+    text: { $field: "name", language: "en" },
+    box: [18.24, 103.52, 131.52, 20.8],
+    size: 16,
+    weight: 700,
+    color: INK,
+    align: "center",
+    shrink: true,
+  },
+  {
+    kind: "text",
+    text: { $field: "name", language: "ja" },
+    box: [18.24, 128.8, 131.52, 13],
+    size: 10,
+    weight: 700,
+    color: INK,
+    align: "center",
+    letterSpacing: 0.2,
+    shrink: true,
+  },
+];
 
 export const valuesCardBox: BoxDocument = {
   key: "values-card",
@@ -23,12 +94,12 @@ export const valuesCardBox: BoxDocument = {
     {
       key: "values-card-face",
       kind: "card",
-      size: { w: 168, h: 244 },
+      size: { w: W, h: H },
       outline: { shape: "rect", radius: 8 },
       fields: {
         name: { type: "text", i18n: true, maxLength: 32 },
+        /** 文字の無い背景の絵 */
         art: { type: "image" },
-        small_art: { type: "image" },
         animation_type: {
           type: "enum",
           values: ["symbol_spread", "mask_spread", "mask_spread_right", "mask_spread_above", "mask_spread_expansion"],
@@ -37,10 +108,7 @@ export const valuesCardBox: BoxDocument = {
         background_color: { type: "color", optional: true },
       },
       faces: [
-        {
-          name: "front",
-          layers: [{ kind: "image", src: { $field: "art" }, fit: "cover", alt: { $field: "name" } }],
-        },
+        { name: "front", layers: valuesCardFront },
         { name: "back", layers: [{ kind: "image", src: "asset:vc-back", fit: "cover" }] },
       ],
     },
@@ -51,7 +119,6 @@ export const valuesCardBox: BoxDocument = {
       template: "values-card-face",
       fields: {
         art: "asset:vc-challenge",
-        small_art: "asset:vc-challenge-s",
         animation_type: "symbol_spread",
         animation_art: "asset:vc-challenge-anim",
         background_color: "#E8743B",
@@ -63,7 +130,6 @@ export const valuesCardBox: BoxDocument = {
       template: "values-card-face",
       fields: {
         art: "asset:vc-honesty",
-        small_art: "asset:vc-honesty-s",
         animation_type: "mask_spread",
         animation_art: "asset:vc-honesty-anim",
       },
@@ -74,7 +140,6 @@ export const valuesCardBox: BoxDocument = {
       template: "values-card-face",
       fields: {
         art: "asset:vc-growth",
-        small_art: "asset:vc-growth-s",
         animation_type: "mask_spread_above",
         animation_art: "asset:vc-growth-anim",
       },

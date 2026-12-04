@@ -68,6 +68,19 @@ describe("validateBox", () => {
     expect(issues).toContain("name は言語ごとの文字なので i18n に入れる");
   });
 
+  it("文字の配列・札の中の参照と、language の付け先も調べる", () => {
+    const box = clone(valuesCardBox);
+    const front = box.templates[0]!.faces[0] as { layers: unknown[] };
+    front.layers.push(
+      { kind: "text", text: [{ $field: "ghost" }], box: [0, 0, 1, 1], size: 1, plate: { fill: { $field: "phantom" } } },
+      { kind: "text", text: { $field: "background_color", language: "en" }, box: [0, 0, 1, 1], size: 1 },
+    );
+    const issues = validateBox(box).issues.map((i) => i.message);
+    expect(issues).toContain("項目 ghost がない");
+    expect(issues).toContain("項目 phantom がない");
+    expect(issues).toContain("language は言語ごとの文字の項目にだけ付けられる(background_color)");
+  });
+
   it("束の参照・重複・既定の束を調べる", () => {
     const box = clone(valuesCardBox);
     box.sets[0]!.entries.push({ part: "ghost", quantity: 1 }, { part: "challenge", quantity: 2 });
@@ -109,15 +122,48 @@ describe("resolveFaces", () => {
   const vc = indexBox(valuesCardBox);
   const mr = indexBox(missionRoadBox);
 
-  it("Values Card は表(絵 1 枚)と裏の 2 面", () => {
-    const faces = resolveFaces(vc.templateOf("challenge"), vc.part("challenge"), { language: "en" });
+  it("Values Card の表は背景・枠・名前のレイヤーで、名前は英語と日本語を並べる", () => {
+    const faces = resolveFaces(vc.templateOf("challenge"), vc.part("challenge"), { language: "ja" });
     expect(faces.map((f) => f.name)).toEqual(["front", "back"]);
-    expect(faces[0]).toMatchObject({
-      width: 168,
-      height: 244,
-      outline: { shape: "rect", radius: 8 },
-      layers: [{ kind: "image", src: "asset:vc-challenge", box: [0, 0, 168, 244], fit: "cover", alt: "Challenge" }],
+    const front = faces[0]!;
+    expect(front).toMatchObject({ width: 168, height: 244, outline: { shape: "rect", radius: 8 } });
+    expect(front.layers[0]).toMatchObject({ kind: "image", src: "asset:vc-challenge", alt: "挑戦" });
+    const texts = front.layers.filter((l) => l.kind === "text").map((l) => (l as { text: string }).text);
+    // 角のラベル 2 つ(左上・右下)と中央の英語名・日本語名。表示の言語に関わらず同じ
+    expect(texts).toEqual(["Challenge 挑戦", "Challenge 挑戦", "Challenge", "挑戦"]);
+    const en = resolveFace(vc.templateOf("challenge"), vc.part("challenge"), "front", { language: "en" })!;
+    expect(en.layers.filter((l) => l.kind === "text").map((l) => (l as { text: string }).text)).toEqual(texts);
+  });
+
+  it("文字の札・回転・字間を解決する", () => {
+    const front = resolveFace(vc.templateOf("challenge"), vc.part("challenge"), "front", { language: "ja" })!;
+    const [topLeft, bottomRight] = front.layers.filter((l) => l.kind === "text");
+    expect(topLeft).toMatchObject({
+      plate: { fill: "#FFFBED", stroke: "#000000", strokeWidth: 1, radius: 5, padding: [9.05, 10, 5.63, 7.7] },
     });
+    expect(topLeft).not.toHaveProperty("rotate");
+    expect(bottomRight).toMatchObject({ rotate: 180 });
+    expect(front.layers.at(-1)).toMatchObject({ kind: "text", text: "挑戦", letterSpacing: 0.2 });
+  });
+
+  it("文字の配列は値の無いものを飛ばしてつなぐ", () => {
+    const template = structuredClone(vc.templateOf("challenge"));
+    template.faces = [{ name: "front", layers: [
+      { kind: "text", text: [{ $field: "name", language: "fr" }, "", { $field: "background_color" }], box: [0, 0, 10, 10], size: 5 },
+    ] }];
+    const part = structuredClone(vc.part("honesty"));
+    const face = resolveFace(template, part, "front", { language: "ja" })!;
+    // fr が無ければ表示の言語(ja)、background_color は値が無いので飛ばす
+    expect(face.layers).toMatchObject([{ kind: "text", text: "誠実" }]);
+  });
+
+  it("塗りも線も無い札は付けない", () => {
+    const template = structuredClone(vc.templateOf("challenge"));
+    template.faces = [{ name: "front", layers: [
+      { kind: "text", text: "x", box: [0, 0, 10, 10], size: 5, plate: { fill: { $field: "background_color" } } },
+    ] }];
+    const face = resolveFace(template, vc.part("honesty"), "front", { language: "ja" })!;
+    expect(face.layers[0]).not.toHaveProperty("plate");
   });
 
   it("言語が無ければ fallback を使う", () => {
