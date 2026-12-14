@@ -237,6 +237,7 @@ function checkScalar(field: ScalarField, value: ScalarValue, path: string, push:
       if (field.maxLength && [...value].length > field.maxLength) push(path, `${field.maxLength} 文字を超えている`);
       return;
     case "image":
+    case "rive":
       if (typeof value !== "string" || !assetRefSchema.safeParse(value).success) push(path, "asset:<id> か http(s) の URL");
       return;
     case "color":
