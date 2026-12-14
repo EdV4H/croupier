@@ -51,6 +51,12 @@ export const textFieldSchema = z.object({
   ...fieldBase,
 });
 export const imageFieldSchema = z.object({ type: z.literal("image"), ...fieldBase });
+/**
+ * Rive のアニメーション(.riv)。値は画像と同じく `asset:<id>` か http(s) の URL。
+ * どのアートボード・どのアニメーションを流すかは、遊ぶ側が決める
+ * (1 ファイルに複数のアートボードを入れるときは、名前を別の text 項目で持つ)。
+ */
+export const riveFieldSchema = z.object({ type: z.literal("rive"), ...fieldBase });
 export const colorFieldSchema = z.object({ type: z.literal("color"), ...fieldBase });
 export const numberFieldSchema = z.object({
   type: z.literal("number"),
@@ -69,6 +75,7 @@ export const enumFieldSchema = z.object({
 export const scalarFieldSchema = z.discriminatedUnion("type", [
   textFieldSchema,
   imageFieldSchema,
+  riveFieldSchema,
   colorFieldSchema,
   numberFieldSchema,
   enumFieldSchema,
@@ -86,6 +93,7 @@ export const listFieldSchema = z.object({
 export const fieldSchema = z.discriminatedUnion("type", [
   textFieldSchema,
   imageFieldSchema,
+  riveFieldSchema,
   colorFieldSchema,
   numberFieldSchema,
   enumFieldSchema,

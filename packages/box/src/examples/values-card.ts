@@ -115,6 +115,10 @@ export const valuesCardBox: BoxDocument = {
         },
         animation_art: { type: "image" },
         background_color: { type: "color", optional: true },
+        /** 引いたときの Rive の演出(.riv)。無ければ animation_type の演出 */
+        rive: { type: "rive", optional: true },
+        /** .riv に複数のアートボードがあるときに流すアートボードの名前 */
+        rive_artboard: { type: "text", optional: true },
       },
       faces: [
         { name: "front", layers: valuesCardFront },

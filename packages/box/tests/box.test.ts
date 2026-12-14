@@ -59,6 +59,17 @@ describe("validateBox", () => {
     );
   });
 
+  it("Rive の値は画像と同じく asset:<id> か http(s) の URL", () => {
+    const box = clone(valuesCardBox);
+    box.parts[0]!.fields.rive = "https://assets.example.com/values_card/rive/challenge.riv";
+    box.parts[0]!.fields.rive_artboard = "Challenge";
+    box.parts[1]!.fields.rive = "honesty.riv";
+    const result = validateBox(box);
+    expect(result.issues).toEqual([
+      { path: "parts[honesty].fields.rive", message: "asset:<id> か http(s) の URL" },
+    ]);
+  });
+
   it("型に無い項目・i18n に入れるべき文字を怒る", () => {
     const box = clone(valuesCardBox);
     box.parts[0]!.fields.rarity = "SR";
